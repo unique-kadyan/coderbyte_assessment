@@ -1,0 +1,14 @@
+com\taskmanagement\exception\GlobalExceptionHandler.class
+com\taskmanagement\repository\TaskRepository.class
+com\taskmanagement\service\TaskStatisticsDTO.class
+com\taskmanagement\service\TaskService.class
+com\taskmanagement\exception\TaskNotFoundException.class
+com\taskmanagement\exception\ErrorResponse.class
+com\taskmanagement\entity\Task$TaskBuilder.class
+com\taskmanagement\dto\TaskDTO$TaskDTOBuilder.class
+com\taskmanagement\entity\Task.class
+com\taskmanagement\controller\TaskController.class
+com\taskmanagement\dto\TaskDTO.class
+com\taskmanagement\exception\ErrorResponse$ErrorResponseBuilder.class
+com\taskmanagement\service\TaskStatisticsDTO$TaskStatisticsDTOBuilder.class
+com\taskmanagement\TaskManagementApplication.class
