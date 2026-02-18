@@ -4,13 +4,14 @@ A full-stack task management application built with **Java Spring Boot** (backen
 
 ## Tech Stack
 
-| Layer    | Technology                                        |
-| -------- | ------------------------------------------------- |
-| Backend  | Java 21, Spring Boot 3.5, Spring Data JPA, Lombok |
-| Database | H2 (in-memory)                                    |
-| API Docs | Springdoc OpenAPI (Swagger UI)                    |
-| Frontend | React 19, TypeScript, Vite, React Router v7       |
-| Testing  | JUnit 5, Mockito, Vitest, Playwright              |
+| Layer    | Technology                                                       |
+| -------- | ---------------------------------------------------------------- |
+| Backend  | Java 21, Spring Boot 3.5, Spring Data JPA, Spring Security, Lombok |
+| Database | H2 (in-memory)                                                   |
+| Security | BCrypt, Rate Limiting, XSS/SQL Injection Prevention              |
+| API Docs | Springdoc OpenAPI (Swagger UI)                                   |
+| Frontend | React 19, TypeScript, Vite, React Router v7                      |
+| Testing  | JUnit 5, Mockito, Vitest, Playwright                             |
 
 ## Project Structure
 
@@ -23,6 +24,7 @@ A full-stack task management application built with **Java Spring Boot** (backen
 │       │   ├── entity/          # JPA entities
 │       │   ├── exception/       # Global exception handling
 │       │   ├── repository/      # Spring Data repositories
+│       │   ├── security/        # Security layer (filters, config, sanitization)
 │       │   └── service/         # Business logic
 │       └── test/                # Unit tests
 ├── task-management-frontend/    # React SPA
@@ -155,13 +157,78 @@ Task {
 - **Pagination**: Server-side pagination is implemented to handle large datasets efficiently.
 - **Horizontal Scaling**: The stateless REST API can be load-balanced across multiple instances behind a reverse proxy (e.g., Nginx).
 
-## Security Considerations
+## Security Implementation
 
-- **Input Validation**: All inputs are validated server-side using Jakarta Validation (`@NotBlank`, `@Size`). Frontend validation provides immediate user feedback.
-- **SQL Injection Prevention**: Spring Data JPA with parameterized queries prevents SQL injection by default.
-- **XSS Prevention**: React automatically escapes rendered content, preventing cross-site scripting.
-- **CORS Configuration**: Cross-origin requests are restricted to specific frontend origins.
-- **Production Hardening**: For a real deployment, add Spring Security with JWT authentication, HTTPS enforcement, rate limiting, CSRF protection, and input sanitization.
+The application implements a comprehensive security layer located in `com.taskmanagement.security`.
+
+### 1. Secure Password Hashing (BCrypt)
+
+Configured in `SecurityConfig.java` using `BCryptPasswordEncoder` with strength 12 (2^12 = 4096 iterations). The `PasswordService` provides `hashPassword()` and `verifyPassword()` methods:
+
+- **Automatic salting** — Each hash includes a unique random salt, so identical passwords produce different hashes. This prevents rainbow table attacks.
+- **Constant-time comparison** — `verifyPassword()` uses Spring Security's `BCryptPasswordEncoder.matches()`, which performs constant-time comparison to prevent timing attacks.
+- **One-way hashing** — The original password cannot be recovered from the hash.
+
+### 2. SQL Injection Prevention
+
+**Primary defense: JPA Parameterized Queries** — All database queries in `TaskRepository` use Spring Data JPA derived queries or JPQL with `@Param` bind variables. User input is never concatenated into query strings.
+
+```java
+// Safe — parameterized query (used throughout)
+@Query("SELECT t FROM Task t WHERE t.isCompleted = :isCompleted AND LOWER(t.title) LIKE LOWER(CONCAT('%', :title, '%'))")
+Page<Task> findByIsCompletedAndTitleContaining(@Param("isCompleted") Boolean isCompleted, @Param("title") String title, Pageable pageable);
+```
+
+**Secondary defense: `InputSanitizer`** — Detects common SQL injection patterns (`OR 1=1`, `UNION SELECT`, `; DROP`, etc.) and logs warnings for monitoring. Also sanitizes log output to prevent CRLF log injection.
+
+### 3. XSS (Cross-Site Scripting) Prevention
+
+A multi-layered approach:
+
+- **Input sanitization (`InputSanitizer.java`)** — Strips HTML tags (`<script>`, `<img onerror=...>`, etc.) and JavaScript event handlers from user input before persistence in `TaskService.createTask()` and `updateTask()`.
+- **Security response headers (`SecurityHeadersFilter.java`)** — Every HTTP response includes:
+  - `X-Content-Type-Options: nosniff` — Prevents MIME type sniffing
+  - `X-Frame-Options: DENY` — Prevents clickjacking via iframe embedding
+  - `X-XSS-Protection: 1; mode=block` — Legacy browser XSS filter
+  - `Content-Security-Policy: default-src 'self'` — Restricts resource loading
+  - `Referrer-Policy: strict-origin-when-cross-origin` — Limits referrer leakage
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()` — Disables unused browser APIs
+- **React auto-escaping** — The frontend uses JSX which automatically escapes all text content, preventing reflected XSS.
+
+### 4. Rate Limiting
+
+Implemented in `RateLimitingFilter.java` using a per-IP **token bucket algorithm**:
+
+- **Default limit**: 20 requests per minute per IP address (configurable in `application.properties`)
+- **Response headers**: `X-RateLimit-Limit` and `X-RateLimit-Remaining` on every response
+- **429 response**: Returns a JSON error body when the limit is exceeded
+- **Proxy-aware**: Checks `X-Forwarded-For` header for clients behind load balancers
+- **Thread-safe**: Uses `ConcurrentHashMap` with synchronized bucket operations
+
+Configuration:
+```properties
+app.rate-limit.max-requests=20
+app.rate-limit.window-ms=60000
+```
+
+### 5. Additional Security Configuration
+
+- **CSRF disabled** — Appropriate for a stateless REST API consumed by a separate SPA
+- **Stateless sessions** — No server-side session state (`SessionCreationPolicy.STATELESS`)
+- **Centralized CORS** — Configured in `SecurityConfig` for allowed frontend origins (`localhost:3000`, `4200`, `5173`)
+- **Input validation** — Jakarta `@NotBlank` and `@Size` constraints on DTOs with `@Valid` enforcement at controller level
+- **Global exception handling** — Standardized error responses prevent stack trace leakage to clients
+
+### Production Hardening Recommendations
+
+For a production deployment, the following additions are recommended:
+
+- **Authentication & Authorization** — JWT-based authentication with role-based access control (the `SecurityConfig` and `PasswordService` are ready for integration)
+- **HTTPS/TLS** — Enforce encrypted transport for all API communication
+- **Persistent Database** — Replace H2 in-memory with PostgreSQL/MySQL with encrypted connections
+- **Environment-based secrets** — Move sensitive config to environment variables or a secret manager
+- **Rate limit persistence** — Use Redis-backed rate limiting for distributed deployments
+- **Audit logging** — Log security-relevant events (failed auth, rate limit hits) to a monitoring system
 
 ## Deployment Strategy
 
