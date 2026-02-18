@@ -1,33 +1,44 @@
 package com.taskmanagement.service;
 
-import com.taskmanagement.dto.TaskDTO;
-import com.taskmanagement.entity.Task;
-import com.taskmanagement.exception.TaskNotFoundException;
-import com.taskmanagement.repository.TaskRepository;
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
-import java.time.LocalDateTime;
-import java.util.Collections;
-import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import com.taskmanagement.dto.TaskDTO;
+import com.taskmanagement.entity.Task;
+import com.taskmanagement.exception.TaskNotFoundException;
+import com.taskmanagement.repository.TaskRepository;
+import com.taskmanagement.security.InputSanitizer;
 
 @ExtendWith(MockitoExtension.class)
 class TaskServiceTest {
 
     @Mock
     private TaskRepository taskRepository;
+
+    @Mock
+    private InputSanitizer inputSanitizer;
 
     @InjectMocks
     private TaskService taskService;
@@ -37,6 +48,10 @@ class TaskServiceTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(inputSanitizer.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(inputSanitizer.sanitize(null)).thenReturn(null);
+        lenient().when(inputSanitizer.sanitizeForLog(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+
         testTask = Task.builder()
                 .id(1)
                 .title("Test Task")

@@ -4,6 +4,7 @@ import com.taskmanagement.dto.TaskDTO;
 import com.taskmanagement.entity.Task;
 import com.taskmanagement.exception.TaskNotFoundException;
 import com.taskmanagement.repository.TaskRepository;
+import com.taskmanagement.security.InputSanitizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -20,9 +21,12 @@ import java.time.LocalDateTime;
 public class TaskService {
 
     private final TaskRepository taskRepository;
+    private final InputSanitizer inputSanitizer;
 
     public TaskDTO createTask(TaskDTO taskDTO) {
-        log.info("Creating new task with title: {}", taskDTO.getTitle());
+        log.info("Creating new task with title: {}", inputSanitizer.sanitizeForLog(taskDTO.getTitle()));
+        taskDTO.setTitle(inputSanitizer.sanitize(taskDTO.getTitle()));
+        taskDTO.setDescription(inputSanitizer.sanitize(taskDTO.getDescription()));
         Task task = taskDTO.toEntity();
         Task savedTask = taskRepository.save(task);
         log.info("Task created with ID: {}", savedTask.getId());
@@ -70,8 +74,8 @@ public class TaskService {
         Task task = taskRepository.findById(id)
                 .orElseThrow(() -> new TaskNotFoundException("Task not found with ID: " + id));
 
-        task.setTitle(taskDTO.getTitle());
-        task.setDescription(taskDTO.getDescription());
+        task.setTitle(inputSanitizer.sanitize(taskDTO.getTitle()));
+        task.setDescription(inputSanitizer.sanitize(taskDTO.getDescription()));
         task.setIsCompleted(taskDTO.getIsCompleted());
         task.setDueDate(taskDTO.getDueDate());
 
